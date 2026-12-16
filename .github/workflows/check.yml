@@ -1,0 +1,45 @@
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    steps:
+      - name: Check out merge result
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Install pinned upstream OpenSpec
+        run: |
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/openspec" "@fission-ai/openspec@$(cat .openspec-version)"
+          echo "$RUNNER_TEMP/openspec/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Native OpenSpec validation
+        run: |
+          openspec validate --all --strict --no-interactive
+          openspec validate --archived --no-interactive
+      - name: Verify phase and native issue handoff
+        id: phase
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ci/phase-check.mjs
+      - name: Project checks
+        if: ${{ !cancelled() && steps.phase.outputs.phase != 'plan' }}
+        run: ./dev check

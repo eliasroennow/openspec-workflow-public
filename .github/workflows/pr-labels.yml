@@ -1,0 +1,30 @@
+name: pr-labels
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  pr-labels:
+    name: pr-labels
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    steps:
+      - name: Check out trusted base verification code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Verify live PR labels and standard conformance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ci/pr-label-check.mjs

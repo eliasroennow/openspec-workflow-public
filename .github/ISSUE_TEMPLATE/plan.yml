@@ -1,0 +1,39 @@
+name: Plan a change
+description: Describe a problem or desired outcome for an OpenSpec planner.
+title: "Plan: "
+labels: ["plan"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: Why is this change needed?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What should be different when the change is delivered?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and constraints
+      description: Relevant links, evidence, current behavior, and constraints. Do not duplicate the OpenSpec plan here.
+  - type: textarea
+    id: risk_rationale
+    attributes:
+      label: Risk rationale
+      description: Explain risk for the planning phase, not the eventual implementation.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Agents use the scope-work skill and verified intake command. For manual entry, choose native Feature/Bug/Task/Harness, Priority and Effort in the sidebar and validate the issue before dispatch.
+        New issues are Backlog. Select native **Todo** when work is authorized.
+        Classify the scoped planning issue using one of risk:low, risk:normal or risk:high and explain the reason. Any authorized agent can apply the label; it does not select work or prove human approval.
+        Add actual prerequisites using GitHub Relationships / Blocked by.
+        If planning needs a delivered feature, link its implementation issue, not just its plan.

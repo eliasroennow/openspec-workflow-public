@@ -1,0 +1,147 @@
+# Standard merge policy for openspec-workflow. Risk levels: see AGENTS.md.
+merge_queue:
+  # Queue state is represented by Mergify, never by noncanonical PR labels.
+  queued_label: null
+  dequeued_label: null
+  checking_label: null
+  mode: serial
+  max_parallel_checks: 1
+  reset_on_external_merge: always
+
+queue_rules:
+  - name: main
+    batch_size: 1
+    max_checks_retries: 0
+    merge_method: merge
+    update_method: merge
+    branch_protection_injection_mode: queue
+    queue_conditions:
+      - base = main
+      - -draft
+      - -from-fork
+      - -conflict
+
+merge_protections_settings:
+  reporting_method: check-runs
+  post_comment: false
+  # Queue every canonical PR; the protections below decide whether it merges.
+  # Elias's approval is needed only for risk:high, never to enter the queue.
+  auto_merge_conditions:
+    - head ~= ^(plan|implement|task)/issue-[1-9][0-9]*$
+
+merge_protections:
+  - name: Ready and green
+    if:
+      - base = main
+    success_conditions:
+      - -draft
+      - head ~= ^(plan|implement|task)/issue-[1-9][0-9]*$
+      - -label = do-not-merge
+      - '#changes-requested-reviews-by = 0'
+      - check-success = @github-actions/check
+      - check-success = @github-actions/pr-labels
+
+  - name: Current native phase handoff
+    if:
+      - base = main
+      - head ~= ^(plan|implement)/
+    success_conditions:
+      - check-success = @github-actions/verified-phase-handoff
+
+  - name: Valid PR labels; high needs Elias
+    if:
+      - base = main
+    success_conditions:
+      # This condition evaluates current PR labels, independently of cached CI.
+      - '-label ~= ^(?!(?:plan|implement|risk:low|risk:normal|risk:high|do-not-merge)(?![\s\S]))'
+      - or:
+          - and:
+              - label = risk:low
+              - -label = risk:normal
+              - -label = risk:high
+          - and:
+              - label = risk:normal
+              - -label = risk:low
+              - -label = risk:high
+          - and:
+              - label = risk:high
+              - -label = risk:low
+              - -label = risk:normal
+              - approved-reviews-by = eliasroennow
+
+  - name: Meet the recorded issue risk or get Elias's review
+    if:
+      - base = main
+    success_conditions:
+      - or:
+          - approved-reviews-by = eliasroennow
+          - and:
+              - -from-fork
+              - head ~= ^(plan|implement)/issue-[1-9][0-9]*$
+              - or:
+                  - and:
+                      - label = risk:low
+                      - check-success = @github-actions/verified-issue-risk-low
+                  - and:
+                      - label = risk:normal
+                      - check-success = @github-actions/verified-issue-risk-normal
+          # A standalone Task has no issue risk label; the PR label is its classification.
+          - and:
+              - -from-fork
+              - head ~= ^task/issue-[1-9][0-9]*$
+
+  # Content decides, not folders: the trusted risk-floor run publishes
+  # verified-merge-gate (success only when no merge-gate path changed, or the
+  # PR is an exact upgrade to a published release). Otherwise risk:high + Elias.
+  - name: Merge-gate content is verified or high
+    if:
+      - base = main
+    success_conditions:
+      - or:
+          - check-success = @github-actions/verified-merge-gate
+          - and:
+              - label = risk:high
+              - approved-reviews-by = eliasroennow
+
+  # A changed workflow can publish any check context, so no check satisfies this.
+  # A workflow on any branch can also fake a check on this PR, so the gate's own
+  # code, its ownership manifest and every Mergify file need Elias here too, even
+  # in an exact upgrade. Gate code is every module ci/risk-floor.mjs,
+  # ci/lifecycle.mjs and ci/pr-label-check.mjs load; ci/ruleset-template.test.mjs
+  # keeps this list exact. GitHub lists at most 3000 changed files, so a PR with
+  # 1000 or more (GitHub's own count) is treated as touching the gate.
+  - name: Gate code, workflow and Mergify changes need Elias
+    if:
+      - base = main
+      - or:
+          - 'files ~= ^\.github/workflows/'
+          - 'files ~= ^(\.mergify(\.ya?ml)?$|\.mergify/|\.github/mergify\.ya?ml$)'
+          - '#files >= 1000'
+          - files = workflow-ownership.json
+          - files = ci/git-snapshot.mjs
+          - files = ci/issue-handoff.mjs
+          - files = ci/issue-intake.mjs
+          - files = ci/issue-metadata.mjs
+          - files = ci/label-policy.mjs
+          - files = ci/lifecycle.mjs
+          - files = ci/merge-gate.mjs
+          - files = ci/onboarding.mjs
+          - files = ci/pr-label-check.mjs
+          - files = ci/required-checks.mjs
+          - files = ci/risk-floor.mjs
+          - files = ci/risk-labels.mjs
+          - files = ci/standard-conformance.mjs
+          - files = ci/standard-exceptions.mjs
+          - files = ci/standard-vocabulary.mjs
+          - files = ci/upgrade.mjs
+          - files = ci/workflow-standard.mjs
+    success_conditions:
+      - label = risk:high
+      - approved-reviews-by = eliasroennow
+
+  - name: Release upgrades are at least risk:normal
+    if:
+      - base = main
+      - 'files ~= ^\.openspec-workflow-(version|lock\.json)$'
+    success_conditions:
+      - -label = risk:low

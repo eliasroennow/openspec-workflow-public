@@ -1,0 +1,69 @@
+name: risk-floor
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Phase of the existing issue
+        type: choice
+        options: [plan, implement]
+        required: true
+      issue_number:
+        description: Native phase issue number
+        type: number
+        required: true
+  issues:
+    types: [labeled, unlabeled, closed, reopened, transferred, deleted]
+
+permissions: {}
+
+jobs:
+  risk-floor:
+    name: risk-floor
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.base_ref == github.event.repository.default_branch &&
+        (startsWith(github.head_ref, 'plan/issue-') || startsWith(github.head_ref, 'implement/issue-') ||
+          startsWith(github.head_ref, 'task/issue-'))) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      github.event_name == 'issues'
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    concurrency:
+      group: approved-risk-${{ github.event.pull_request.head.ref || (github.event_name == 'workflow_dispatch' && format('{0}/issue-{1}', inputs.phase, inputs.issue_number)) || format('{0}/issue-{1}', (github.event.label.name == 'plan' || contains(github.event.issue.labels.*.name, 'plan')) && 'plan' || 'implement', github.event.issue.number) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: write
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Mint optional upstream release read token
+        # Reads the private upstream release to verify an exact upgrade.
+        # Without this token no upgrade is exempt (fails closed to risk:high).
+        id: upstream-token
+        if: vars.LIFECYCLE_APP_CLIENT_ID != '' && github.event_name == 'pull_request_target' && github.repository != 'eliasroennow/openspec-workflow-public'
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.LIFECYCLE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY }}
+          owner: eliasroennow
+          repositories: openspec-workflow
+          permission-contents: read
+      - name: Verify the recorded issue risk and merge-gate content
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_UPSTREAM_TOKEN: ${{ steps.upstream-token.outputs.token }}
+        run: node ci/risk-floor.mjs

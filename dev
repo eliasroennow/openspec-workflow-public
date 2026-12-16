@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+specs() {
+  command -v openspec >/dev/null || {
+    printf 'Install OpenSpec %s (see README.md).\n' "$(cat .openspec-version)" >&2
+    exit 1
+  }
+  openspec validate --all --strict --no-interactive
+  openspec validate --archived --no-interactive
+}
+tests() {
+  node --test ci/*.test.mjs
+}
+case "${1:-}" in
+  check) specs; tests; ./scripts/project-check ;;
+  nightly)
+    if [[ $# -gt 2 || ( $# -eq 2 && ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ) ]]; then
+      printf 'Usage: %s nightly [GROUP]\n' "${0##*/}" >&2; exit 2
+    fi
+    if [[ $# -eq 2 ]]; then
+      [[ -x scripts/project-nightly ]] || { printf 'Missing executable scripts/project-nightly for group %s\n' "$2" >&2; exit 1; }
+    fi
+    specs; tests; ./scripts/project-check
+    if [[ $# -eq 2 ]]; then
+      ./scripts/project-nightly "$2"
+    elif [[ -e scripts/project-nightly ]]; then
+      ./scripts/project-nightly
+    fi ;;
+  upgrade) shift; exec node ci/upgrade.mjs "$@" ;;
+  specs) specs ;;
+  test) tests ;;
+  help|--help) printf 'Usage: %s check|nightly [GROUP]|specs|test|upgrade VERSION|upgrade --check VERSION|upgrade --reconcile-ruleset MERGED_PILOT_PR\n' "${0##*/}" ;;
+  *) printf 'Usage: %s check|nightly|specs|test|upgrade VERSION|upgrade --check VERSION|upgrade --reconcile-ruleset MERGED_PILOT_PR\n' "${0##*/}" >&2; exit 2 ;;
+esac

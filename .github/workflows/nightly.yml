@@ -1,0 +1,33 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openspec-nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: nightly
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Install pinned upstream OpenSpec
+        run: |
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/openspec" "@fission-ai/openspec@$(cat .openspec-version)"
+          echo "$RUNNER_TEMP/openspec/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Nightly project verification
+        run: ./dev nightly

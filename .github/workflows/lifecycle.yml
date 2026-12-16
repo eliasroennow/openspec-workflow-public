@@ -1,0 +1,75 @@
+name: lifecycle
+
+# Always execute only the trusted default-branch revision, never PR code.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, closed, labeled, unlabeled]
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, status_changed, transferred, deleted, field_added, field_removed, typed, untyped]
+  label:
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Backstop for missed webhooks and dependency edits; events are scoped.
+    - cron: '37 */6 * * *'
+
+permissions: {}
+
+jobs:
+  lifecycle:
+    name: lifecycle
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+        github.base_ref == github.event.repository.default_branch &&
+        (startsWith(github.head_ref, 'plan/') || startsWith(github.head_ref, 'implement/'))) ||
+      github.event_name == 'issues' || github.event_name == 'label' || github.event_name == 'schedule' ||
+      (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    # Job level, so a run whose job is skipped never replaces a pending run.
+    concurrency:
+      group: native-issue-lifecycle-${{ github.repository }}
+      cancel-in-progress: false
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    # After a rate limit the job sleeps until the reset (at most 60 minutes) and retries.
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      checks: write
+      actions: read
+    steps:
+      - name: Check out trusted lifecycle workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Name this repository for the optional read token
+        id: scope
+        if: vars.LIFECYCLE_APP_CLIENT_ID != ''
+        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - name: Mint optional read-only lifecycle App token
+        id: read-token
+        if: vars.LIFECYCLE_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.LIFECYCLE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LIFECYCLE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.name }}
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+      - name: Reconcile native status, dependencies and current phase authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_READ_TOKEN: ${{ steps.read-token.outputs.token }}
+          LIFECYCLE_APP_CONFIGURED: ${{ vars.LIFECYCLE_APP_CLIENT_ID != '' }}
+        run: node ci/lifecycle.mjs reconcile

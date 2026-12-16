@@ -1,0 +1,53 @@
+name: fleet-drift
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: openspec-fleet-drift
+  cancel-in-progress: false
+
+jobs:
+  fleet-drift:
+    name: fleet-drift
+    if: github.repository == 'eliasroennow/openspec-workflow-public' && github.ref == 'refs/heads/main' && github.event.repository.private && vars.WORKFLOW_FLEET_ENABLED == 'true'
+    runs-on: ${{ fromJSON(github.event.repository.private && vars.SHARED_CI_RUNNER || '["ubuntu-latest"]') }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out trusted source revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Resolve enrolled App scope
+        id: fleet-scope
+        env:
+          WORKFLOW_FLEET_ENROLLMENT: ${{ secrets.WORKFLOW_FLEET_ENROLLMENT }}
+        run: node ci/fleet-audit.mjs --scope >> "$GITHUB_OUTPUT"
+      - name: Mint scoped fleet read installation token
+        id: fleet-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.WORKFLOW_FLEET_APP_CLIENT_ID }}
+          private-key: ${{ secrets.WORKFLOW_FLEET_APP_PRIVATE_KEY }}
+          owner: ${{ steps.fleet-scope.outputs.owner }}
+          repositories: ${{ steps.fleet-scope.outputs.repositories }}
+          permission-contents: read
+          permission-issues: read
+      - name: Audit enrolled repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FLEET_ENROLLMENT: ${{ secrets.WORKFLOW_FLEET_ENROLLMENT }}
+          WORKFLOW_FLEET_READ_TOKEN: ${{ steps.fleet-token.outputs.token }}
+        run: node ci/fleet-audit.mjs

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Repository-owned checks for openspec-workflow itself. Adopters supply their own
+# executable project-check hook; the shared dev entry point also runs its tests.
+test -f .agents/skills/scope-work/SKILL.md
+cmp .agents/skills/scope-work/SKILL.md .claude/skills/scope-work/SKILL.md
+project=$(mktemp -d)
+trap 'rm -rf "$project"' EXIT
+cd "$project"
+git init -q
+openspec init --scope project --tools claude,codex --profile core
+test -f openspec/config.yaml
+test -f .agents/skills/openspec-propose/SKILL.md
+test -f .claude/skills/openspec-propose/SKILL.md
+openspec new change smoke-test
+test -f openspec/changes/smoke-test/.openspec.yaml

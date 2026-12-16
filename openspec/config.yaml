@@ -1,0 +1,7 @@
+schema: spec-driven
+
+context: |
+  This repository is a reusable engineering workflow around official OpenSpec.
+  Individual product repositories own their own specifications and changes.
+  GitHub PRs, CI and optional Mergify risk-based merging handle delivery.
+  Use the default upstream schema and skills. Write artifacts in English.

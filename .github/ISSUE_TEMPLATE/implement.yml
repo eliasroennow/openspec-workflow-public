@@ -1,0 +1,38 @@
+name: Implement an OpenSpec change
+description: Planner-created handoff for an existing OpenSpec change. Link the native blocking planning issue before dispatch.
+title: "Implement: "
+labels: ["implement"]
+body:
+  - type: input
+    id: planning_issue
+    attributes:
+      label: Planning issue
+      description: Issue number in this repository.
+      placeholder: "#42"
+    validations:
+      required: true
+  - type: input
+    id: change
+    attributes:
+      label: OpenSpec change
+      description: The change ID is issue-N, where N is the planning issue number.
+      placeholder: "openspec/changes/issue-42/"
+    validations:
+      required: true
+  - type: textarea
+    id: risk_rationale
+    attributes:
+      label: Risk rationale
+      description: Explain risk for this implementation phase.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Agents use scope-work intake with sourcePlan; the native type and optional parent are shared with the plan. Set this issue's own Priority and Effort.
+        Record this implementation issue's own canonical risk classification and rationale when creating the handoff. Any authorized agent may apply it. Never silently lower the recorded floor.
+        Add a native **blocked by** relationship to the planning issue.
+        The implementation must not start until that issue is closed as completed, its planning PR is merged, and the change exists on the default branch.
+        Add any other delivery prerequisites as native blocked-by relationships to their implementation issues.
+        Leave this issue in Backlog until verified handoff and all dependencies are complete; the lifecycle workflow promotes it to Todo.
+        Do not copy proposal, design, requirements, or tasks into this issue.
